@@ -41,6 +41,18 @@
       history.replaceState(null, '', location.pathname + location.search);
     }
   }
+  // Must match normPw() in taskboard.mjs.
+  const normPw = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const bytesToB64url = b => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function keyFromPassword(pw) {
+    const res = await fetch('unlock.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('nounlock');
+    const u = await res.json();
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(normPw(pw)), 'PBKDF2', false, ['deriveKey']);
+    const kek = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64ToBytes(u.salt), iterations: u.iter }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const raw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(u.iv) }, kek, b64ToBytes(u.data));
+    return bytesToB64url(new Uint8Array(raw));
+  }
   async function decrypt(blob, keyB64) {
     const key = await crypto.subtle.importKey('raw', b64ToBytes(keyB64), 'AES-GCM', false, ['decrypt']);
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(blob.iv) }, key, b64ToBytes(blob.data));
@@ -59,7 +71,8 @@
       try {
         data = await decrypt(blob, keyB64);
       } catch {
-        return showLock('That key does not open this board. Use your private link again.');
+        localStorage.removeItem(KEY_STORE);
+        return showLock('The saved key no longer opens this board. Type your password again.');
       }
       $('#lock').classList.add('hidden');
       render();
@@ -415,10 +428,10 @@
           ${(data.warnings || []).length ? `<p class="bad small">${data.warnings.map(esc).join('<br>')}</p>` : ''}
           <h3 style="margin-top:14px">This device</h3>
           <p class="note">The key is kept only in this browser. Remove it on a shared device.</p>
-          <button class="ghost" id="forget">Forget key on this device</button>
+          <button class="ghost" id="forget">Lock this device</button>
         </div>
       </div>`;
-    $('#forget').onclick = () => { if (confirm('Remove the key from this browser? You will need your private link again.')) { localStorage.removeItem(KEY_STORE); showLock(''); } };
+    $('#forget').onclick = () => { if (confirm('Lock the board on this browser? You will need your password again.')) { localStorage.removeItem(KEY_STORE); showLock(''); } };
   }
 
   function go(tab) { prefs.tab = tab; savePrefs(); render(); window.scrollTo({ top: 0 }); }
@@ -428,10 +441,27 @@
   $$('.seg [data-cur]').forEach(b => b.onclick = () => { prefs.cur = b.dataset.cur; savePrefs(); render(); });
   $$('.seg [data-mode]').forEach(b => b.onclick = () => { prefs.mode = b.dataset.mode; savePrefs(); render(); });
   $('#refresh').onclick = load;
-  $('#keyform').onsubmit = e => {
+  $('#keyform').onsubmit = async e => {
     e.preventDefault();
-    const v = $('#keyinput').value.trim().replace(/^.*#k=/, '');
-    if (v) { localStorage.setItem(KEY_STORE, v); $('#keyinput').value = ''; load(); }
+    const input = $('#keyinput'), btn = $('#keyform button'), msg = $('#lockmsg');
+    const v = input.value.trim();
+    if (!v) return;
+    // The private link or the raw 43-character key still work.
+    if (/#k=/.test(v) || /^[A-Za-z0-9_-]{43}$/.test(v)) {
+      localStorage.setItem(KEY_STORE, v.replace(/^.*#k=/, ''));
+      input.value = '';
+      return load();
+    }
+    btn.disabled = true; btn.textContent = 'Opening…'; msg.textContent = '';
+    try {
+      localStorage.setItem(KEY_STORE, await keyFromPassword(v));
+      input.value = '';
+      await load();
+    } catch (err) {
+      msg.textContent = err.message === 'nounlock' ? 'Password login is not set up yet. Use your private link.' : 'Wrong password. Check the words and try again.';
+    } finally {
+      btn.disabled = false; btn.textContent = 'Open';
+    }
   };
   window.addEventListener('hashchange', () => { takeKeyFromUrl(); load(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });

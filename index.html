@@ -46,9 +46,9 @@
     <section id="lock" class="card lock hidden">
       <div class="lock-icon">🔒</div>
       <h2>This board is private</h2>
-      <p class="muted">Open it with your private link once on this device. After that, this address works on its own.</p>
+      <p class="muted">Type your password to open it. This device remembers it after that.</p>
       <form id="keyform">
-        <input id="keyinput" type="password" placeholder="Or paste the key here" autocomplete="off">
+        <input id="keyinput" type="password" placeholder="Password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
         <button type="submit">Open</button>
       </form>
       <p id="lockmsg" class="bad small"></p>
@@ -56,7 +56,7 @@
     <section id="view"></section>
   </main>
 
-  <footer class="muted small">Data is encrypted before it leaves the Mac. Only a device with the key can read it.</footer>
-  <script src="app.js?v=60911912"></script>
+  <footer class="muted small">Data is encrypted before it leaves the Mac. Only someone with the password can read it.</footer>
+  <script src="app.js?v=36005a4a"></script>
 </body>
 </html>
