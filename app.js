@@ -148,6 +148,12 @@
   const stageOf = t => (t.earning && t.earning.amount ? t.earning.stage || 'expected' : null);
   function sum(list, f) { return list.reduce((a, x) => a + (f(x) || 0), 0); }
   function earned(list) { return sum(list.filter(t => ['approved', 'paid'].includes(stageOf(t))), value); }
+  const byPayDate = (a, b) => (a.earning.payDate || '9999').localeCompare(b.earning.payDate || '9999');
+  function onTheWay(all) {
+    const list = all.filter(t => stageOf(t) === 'approved').sort(byPayDate);
+    const next = list.find(t => t.earning.payDate);
+    return { total: sum(list, value), sub: next ? `approved · next ${money(value(next))} around ${fmtDate(next.earning.payDate)}` : 'approved, not in the bank yet' };
+  }
   function hours(list) { return sum(list, t => Number(t.hours) || 0); }
   function fmtH(h) { return h ? (Math.round(h * 10) / 10) + ' h' : '—'; }
   function pill(st) { return `<span class="pill ${esc(st)}">${esc(STATUS[st] || st)}</span>`; }
@@ -174,6 +180,7 @@
     const thisMonth = all.filter(t => monthKey(earnDate(t)) === month);
     const expected = sum(all.filter(t => stageOf(t) === 'expected'), value);
     const paid = sum(all.filter(t => stageOf(t) === 'paid'), value);
+    const way = onTheWay(all);
     const openEst = sum(all.filter(isOpen), t => Number(t.estimateHours) || 0);
     const hoursMonth = hours(all.filter(t => monthKey(t.date) === month));
     const counts = Object.fromEntries(Object.keys(STATUS).map(s => [s, all.filter(t => t.status === s).length]));
@@ -187,8 +194,9 @@
       <div class="grid kpis">
         ${kpi('Earned', money(earned(all)), `approved + paid, ${label}`)}
         ${kpi('This month', money(earned(thisMonth)), fmtMonth(month))}
-        ${kpi('Expected', money(expected), 'not approved yet')}
+        ${kpi('On the way', money(way.total), way.sub)}
         ${kpi('Received', money(paid), 'money in the bank')}
+        ${kpi('Expected', money(expected), 'not approved yet')}
         ${kpi('Hours this month', fmtH(hoursMonth), openEst ? `${fmtH(openEst)} estimated for open tasks` : 'no open estimates')}
       </div>
       <div class="card section">
@@ -326,7 +334,17 @@
     const vals = chartDays.map(d => { const r = days.get(d); return r ? r.approved + r.paid + r.expected : 0; });
     const max = Math.max(...vals, 1);
 
-    const due = all.filter(t => ['expected', 'approved'].includes(stageOf(t))).sort((a, b) => (a.earning.payDate || '9999').localeCompare(b.earning.payDate || '9999'));
+    const rank = { approved: 0, expected: 1 };
+    const due = all.filter(t => ['expected', 'approved'].includes(stageOf(t))).sort((a, b) => (rank[stageOf(a)] - rank[stageOf(b)]) || byPayDate(a, b));
+    const way = onTheWay(all);
+    const payMonths = new Map();
+    for (const t of due) {
+      const k = t.earning.payDate ? monthKey(t.earning.payDate) : 'none';
+      const m = payMonths.get(k) || { approved: 0, expected: 0 };
+      m[stageOf(t)] += value(t);
+      payMonths.set(k, m);
+    }
+    const payRows = [...payMonths.entries()].sort((a, b) => a[0].localeCompare(b[0]));
     const money0 = n => n ? money(n) : '<span class="muted">—</span>';
 
     view.innerHTML = `
@@ -335,6 +353,7 @@
         ${kpi('This week', money(earnedOn(d => d >= w0 && d <= t0)), 'from Monday')}
         ${kpi('This month', money(earnedOn(d => monthKey(d) === m0)), fmtMonth(m0))}
         ${kpi('All time', money(earnedOn(() => true)), prefs.mode === 'net' ? 'after fees and tax' : 'before fees and tax')}
+        ${kpi('On the way', money(way.total), way.sub)}
       </div>
       <div class="card section">
         <h2>Last 30 days</h2>
@@ -359,8 +378,17 @@
         </div>
         <div class="card">
           <h2>Money on the way</h2>
-          ${due.length ? `<ul class="list">${due.map(t => `<li><div><div class="title">${esc(t.title)}</div><div class="note">${projLabel(t.p)}${t.earning.payDate ? ' · pay around ' + fmtDate(t.earning.payDate) : ''}</div></div><div style="text-align:right">${earnCell(t)}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing waiting.</p>'}
+          ${due.length ? `<ul class="list">${due.map(t => `<li><div><div class="title">${esc(t.title)}</div><div class="note">${projLabel(t.p)}</div><div class="note">${t.earning.payDate ? 'In the bank around ' + fmtDate(t.earning.payDate) + ' (estimate)' : 'Pay date not known yet'}</div></div><div style="text-align:right">${earnCell(t)}</div></li>`).join('')}</ul>` : '<p class="empty">Nothing waiting.</p>'}
         </div>
+      </div>
+      <div class="card section">
+        <h2>When the money should arrive</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Month (estimate)</th><th class="num">Approved</th><th class="num">Expected</th><th class="num">Total</th></tr></thead>
+          <tbody>${payRows.length ? payRows.map(([k, m]) => `<tr><td>${k === 'none' ? 'Date not known yet' : fmtMonth(k)}</td><td class="num">${money0(m.approved)}</td><td class="num">${money0(m.expected)}</td><td class="num">${money(m.approved + m.expected)}</td></tr>`).join('') : '<tr><td colspan="4" class="empty">Nothing waiting.</td></tr>'}</tbody>
+          <tfoot><tr><td>Total</td><td class="num">${money(sum(payRows, ([, m]) => m.approved))}</td><td class="num">${money(sum(payRows, ([, m]) => m.expected))}</td><td class="num">${money(sum(payRows, ([, m]) => m.approved + m.expected))}</td></tr></tfoot>
+        </table></div>
+        <p class="note">Approved = the client has accepted the work; the money is only waiting for the payout date. Expected = not approved yet. Dates are estimates from each client's payment terms.</p>
       </div>`;
   }
 
