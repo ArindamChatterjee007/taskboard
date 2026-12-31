@@ -178,7 +178,9 @@
     const hoursMonth = hours(all.filter(t => monthKey(t.date) === month));
     const counts = Object.fromEntries(Object.keys(STATUS).map(s => [s, all.filter(t => t.status === s).length]));
     const needs = all.filter(t => isOpen(t) && t.needsMe).sort(byDue);
-    const upcoming = all.filter(t => isOpen(t) && t.due).sort(byDue).slice(0, 6);
+    const order = { in_progress: 0, pending: 1, blocked: 2 };
+    const upcoming = all.filter(t => isOpen(t) && !t.needsMe)
+      .sort((a, b) => (order[a.status] - order[b.status]) || byDue(a, b)).slice(0, 6);
     const label = prefs.mode === 'net' ? 'net' : 'gross';
 
     view.innerHTML = `
@@ -200,8 +202,8 @@
           ${needs.length ? `<ul class="list">${needs.map(taskLine).join('')}</ul>` : '<p class="empty">Nothing needs you right now 🎉</p>'}
         </div>
         <div class="card">
-          <h2>Coming up</h2>
-          ${upcoming.length ? `<ul class="list">${upcoming.map(taskLine).join('')}</ul>` : '<p class="empty">No dates set.</p>'}
+          <h2>Other open work</h2>
+          ${upcoming.length ? `<ul class="list">${upcoming.map(taskLine).join('')}</ul>` : '<p class="empty">Nothing else open.</p>'}
         </div>
       </div>
       <div class="card section">
