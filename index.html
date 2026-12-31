@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#4f46e5">
+  <title>Work Board</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="sticky">
+  <header class="topbar">
+    <div class="brand">
+      <img src="favicon.svg" alt="" width="28" height="28">
+      <div>
+        <h1>Work Board</h1>
+        <p id="updated" class="muted small">Loading…</p>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Currency">
+        <button data-cur="INR">₹ INR</button>
+        <button data-cur="USD">$ USD</button>
+      </div>
+      <div class="seg" role="group" aria-label="Gross or net">
+        <button data-mode="gross">Gross</button>
+        <button data-mode="net">Net</button>
+      </div>
+      <button id="refresh" class="icon-btn" title="Refresh" aria-label="Refresh">⟳</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="overview">Overview</button>
+    <button data-tab="tasks">Tasks</button>
+    <button data-tab="projects">Projects</button>
+    <button data-tab="earnings">Earnings</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+  </div>
+
+  <main id="app">
+    <section id="lock" class="card lock hidden">
+      <div class="lock-icon">🔒</div>
+      <h2>This board is private</h2>
+      <p class="muted">Open it with your private link once on this device. After that, this address works on its own.</p>
+      <form id="keyform">
+        <input id="keyinput" type="password" placeholder="Or paste the key here" autocomplete="off">
+        <button type="submit">Open</button>
+      </form>
+      <p id="lockmsg" class="bad small"></p>
+    </section>
+    <section id="view"></section>
+  </main>
+
+  <footer class="muted small">Data is encrypted before it leaves the Mac. Only a device with the key can read it.</footer>
+  <script src="app.js"></script>
+</body>
+</html>
